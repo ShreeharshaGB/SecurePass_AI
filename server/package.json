@@ -1,0 +1,12 @@
+{
+  "name": "securepass-ai-server",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Express backend for SecurePass AI",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "dev": "node --watch index.js",
+    "start": "node index.js"
+  }
+}
