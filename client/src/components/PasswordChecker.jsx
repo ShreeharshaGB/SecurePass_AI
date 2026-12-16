@@ -1,13 +1,5 @@
 import { useMemo, useState } from 'react';
-import {
-  CheckCircle2,
-  Eye,
-  EyeOff,
-  Lock,
-  ShieldAlert,
-  ShieldCheck,
-  XCircle,
-} from 'lucide-react';
+import { CheckCircle2, Circle, Eye, EyeOff, KeyRound, Lightbulb, ShieldCheck } from 'lucide-react';
 import { evaluatePasswordStrength } from '../utils/passwordStrength';
 
 const CHECK_LABELS = [
@@ -20,19 +12,22 @@ const CHECK_LABELS = [
 
 const STRENGTH_STYLES = {
   Weak: {
-    badge: 'bg-red-500/15 text-red-300 border-red-500/30',
-    bar: 'bg-red-500',
-    segments: 1,
+    labelClass: 'text-[#9F3A38]',
+    badgeClass: 'border-[#E8C5C3] bg-[#FDF4F3] text-[#9F3A38]',
+    barClass: 'bg-[#C25450]',
+    width: 'w-1/3',
   },
   Medium: {
-    badge: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-    bar: 'bg-amber-500',
-    segments: 2,
+    labelClass: 'text-[#8F6014]',
+    badgeClass: 'border-[#EAD8B1] bg-[#FDF8EE] text-[#8F6014]',
+    barClass: 'bg-[#C48B28]',
+    width: 'w-2/3',
   },
   Strong: {
-    badge: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-    bar: 'bg-emerald-500',
-    segments: 3,
+    labelClass: 'text-[#2F6B4F]',
+    badgeClass: 'border-[#CFE2D7] bg-[#EEF5F1] text-[#2F6B4F]',
+    barClass: 'bg-[#2F6B4F]',
+    width: 'w-full',
   },
 };
 
@@ -44,158 +39,157 @@ export default function PasswordChecker() {
   const activeStyle = result.strength ? STRENGTH_STYLES[result.strength] : null;
 
   return (
-    <section
-      aria-label="Password Strength Checker"
-      className="flex flex-col rounded-2xl border border-slate-800 bg-slate-900/80 p-5 sm:p-6 shadow-lg shadow-black/30"
-    >
-      <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-blue-500/30 bg-blue-500/10 text-blue-400">
-            <Lock className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-lg font-semibold text-white">Password Strength Checker</h2>
-            <p className="text-xs text-slate-400">
-              Instant local evaluation inside your browser
-            </p>
-          </div>
+    <div>
+      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#2F6B4F]">
+            <KeyRound className="h-3.5 w-3.5" strokeWidth={1.8} />
+            <span>Password Strength Checker</span>
+          </p>
+          <h2 className="mt-1.5 text-xl font-semibold tracking-tight text-[#1C1917] sm:text-2xl">
+            Make your passwords stronger.
+          </h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-stone-600">
+            Test any password locally in your browser. Nothing is transmitted or stored.
+          </p>
         </div>
+
+        <span className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-full border border-[#CFE2D7] bg-[#EEF5F1] px-3 py-1 text-xs font-medium text-[#25543E]">
+          <ShieldCheck className="h-3.5 w-3.5" strokeWidth={1.8} />
+          100% client-side
+        </span>
       </div>
 
-      {/* Password input */}
-      <div className="mt-5">
-        <label htmlFor="password-input" className="mb-2 block text-sm font-medium text-slate-300">
-          Enter a password to test
-        </label>
-        <div className="relative flex items-center">
-          <input
-            id="password-input"
-            type={showPassword ? 'text' : 'password'}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            placeholder="Type a password..."
-            autoComplete="off"
-            autoCapitalize="off"
-            spellCheck="false"
-            className="w-full rounded-xl border border-slate-700 bg-slate-950 py-2.5 pl-4 pr-20 text-sm text-slate-100 placeholder-slate-500 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20"
-          />
-          <div className="absolute right-2 flex items-center gap-1">
-            {password && (
+      <div className="rounded-xl border border-stone-200 bg-white p-5 shadow-[0_2px_10px_rgba(28,25,23,0.04)] sm:p-6">
+        {/* Password input */}
+        <div>
+          <label
+            htmlFor="password-input"
+            className="mb-2 block text-xs font-medium uppercase tracking-wide text-stone-500"
+          >
+            Password
+          </label>
+          <div className="relative flex items-center">
+            <KeyRound
+              className="pointer-events-none absolute left-3.5 h-4 w-4 text-stone-400"
+              strokeWidth={1.75}
+              aria-hidden="true"
+            />
+            <input
+              id="password-input"
+              type={showPassword ? 'text' : 'password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Enter a password to evaluate"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck="false"
+              className="w-full rounded-lg border border-stone-300 bg-[#FAF9F6] py-2.5 pl-10 pr-24 text-sm text-[#1C1917] placeholder-stone-400 transition-colors focus:border-[#2F6B4F] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#2F6B4F]/15"
+            />
+            <div className="absolute right-2 flex items-center gap-1">
+              {password && (
+                <button
+                  type="button"
+                  onClick={() => setPassword('')}
+                  className="rounded-md px-2 py-1 text-xs font-medium text-stone-500 hover:bg-stone-100 hover:text-stone-800 transition-colors"
+                >
+                  Clear
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setPassword('')}
-                className="rounded-lg px-2 py-1 text-xs font-medium text-slate-400 hover:bg-slate-800 hover:text-slate-200"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="rounded-md p-1.5 text-stone-500 hover:bg-stone-100 hover:text-stone-800 transition-colors"
               >
-                Clear
+                {showPassword ? (
+                  <EyeOff className="h-4 w-4" strokeWidth={1.75} />
+                ) : (
+                  <Eye className="h-4 w-4" strokeWidth={1.75} />
+                )}
               </button>
-            )}
-            <button
-              type="button"
-              onClick={() => setShowPassword((prev) => !prev)}
-              aria-label={showPassword ? 'Hide password' : 'Show password'}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-slate-200"
-            >
-              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-            </button>
+            </div>
           </div>
         </div>
-      </div>
 
-      {/* Strength indicator */}
-      <div className="mt-5 rounded-xl border border-slate-800 bg-slate-950/70 p-4">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium uppercase tracking-wider text-slate-400">
-            Strength Rating
-          </span>
-          {result.strength ? (
-            <span
-              data-testid="strength-badge"
-              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${activeStyle.badge}`}
-            >
-              {result.strength === 'Strong' ? (
-                <ShieldCheck className="h-3.5 w-3.5" />
-              ) : (
-                <ShieldAlert className="h-3.5 w-3.5" />
-              )}
-              {result.strength}
-            </span>
-          ) : (
-            <span className="text-xs text-slate-500">Waiting for input</span>
-          )}
-        </div>
-
-        <div className="mt-3 grid grid-cols-3 gap-2" aria-hidden="true">
-          {[1, 2, 3].map((segment) => {
-            const filled = activeStyle && segment <= activeStyle.segments;
-            return (
-              <div
-                key={segment}
-                className={`h-2 rounded-full transition-colors ${
-                  filled ? activeStyle.bar : 'bg-slate-800'
-                }`}
-              />
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Criteria checklist */}
-      <div className="mt-5">
-        <h3 className="mb-2.5 text-xs font-medium uppercase tracking-wider text-slate-400">
-          Security Criteria
-        </h3>
-        <ul className="space-y-2">
-          {CHECK_LABELS.map(({ key, label }) => {
-            const passed = result.checks[key];
-            return (
-              <li
-                key={key}
-                className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 text-sm ${
-                  passed
-                    ? 'border-emerald-500/25 bg-emerald-500/5 text-emerald-200'
-                    : 'border-slate-800 bg-slate-950/50 text-slate-400'
-                }`}
+        {/* Strength indicator & progress bar */}
+        <div className="mt-5 rounded-lg border border-stone-200/80 bg-[#FAF9F6] p-3.5">
+          <div className="flex items-center justify-between text-xs">
+            <span className="font-medium text-stone-500">Strength rating</span>
+            {activeStyle ? (
+              <span
+                data-testid="strength-badge"
+                className={`rounded-md border px-2 py-0.5 font-semibold ${activeStyle.badgeClass}`}
               >
-                {passed ? (
-                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-                ) : (
-                  <XCircle className="h-4 w-4 shrink-0 text-slate-600" />
-                )}
-                <span>{label}</span>
-              </li>
-            );
-          })}
-        </ul>
-      </div>
+                {result.strength}
+              </span>
+            ) : (
+              <span data-testid="strength-badge" className="font-medium text-stone-400">
+                Enter a password
+              </span>
+            )}
+          </div>
+          <div
+            className="mt-2.5 h-1.5 w-full overflow-hidden rounded-full bg-stone-200/80"
+            aria-hidden="true"
+          >
+            <div
+              className={`h-full rounded-full transition-all duration-200 ${
+                activeStyle ? `${activeStyle.width} ${activeStyle.barClass}` : 'w-0'
+              }`}
+            />
+          </div>
+        </div>
 
-      {/* Improvement suggestions */}
-      {password && result.suggestions.length > 0 && (
-        <div className="mt-5 rounded-xl border border-blue-500/20 bg-blue-500/5 p-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-blue-300">
-            Suggestions to Improve
-          </h3>
-          <ul className="mt-2 list-disc space-y-1 pl-4 text-xs leading-relaxed text-slate-300">
-            {result.suggestions.map((tip) => (
-              <li key={tip}>{tip}</li>
-            ))}
+        {/* Security criteria */}
+        <div className="mt-5 border-t border-stone-100 pt-5">
+          <p className="mb-3 text-xs font-medium uppercase tracking-wide text-stone-500">
+            Security criteria
+          </p>
+          <ul className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+            {CHECK_LABELS.map(({ key, label }) => {
+              const passed = result.checks[key];
+              return (
+                <li
+                  key={key}
+                  className={`flex items-center gap-2 text-sm ${
+                    passed ? 'font-medium text-[#1C1917]' : 'text-stone-500'
+                  }`}
+                >
+                  {passed ? (
+                    <CheckCircle2 className="h-4 w-4 shrink-0 text-[#2F6B4F]" strokeWidth={1.85} />
+                  ) : (
+                    <Circle className="h-4 w-4 shrink-0 text-stone-300" strokeWidth={1.75} />
+                  )}
+                  <span>{label}</span>
+                </li>
+              );
+            })}
           </ul>
         </div>
-      )}
 
-      {password && result.strength === 'Strong' && result.suggestions.length === 0 && (
-        <div className="mt-5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 p-4 text-xs leading-relaxed text-emerald-200">
-          Great job! This password meets all length and complexity checks. Remember to use a unique
-          password for every account and enable two-factor authentication (2FA).
-        </div>
-      )}
+        {/* Improvement suggestions */}
+        {password && result.suggestions.length > 0 && (
+          <div className="mt-5 rounded-lg border border-stone-200 bg-[#FAF9F6] px-4 py-3.5">
+            <p className="flex items-center gap-1.5 text-xs font-medium text-stone-700">
+              <Lightbulb className="h-3.5 w-3.5 text-[#2F6B4F]" strokeWidth={1.8} />
+              <span>Suggestions to improve</span>
+            </p>
+            <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-stone-600">
+              {result.suggestions.map((tip) => (
+                <li key={tip}>{tip}</li>
+              ))}
+            </ul>
+          </div>
+        )}
 
-      {/* Privacy assurance */}
-      <div className="mt-auto pt-5">
-        <p className="rounded-lg border border-slate-800 bg-slate-950/80 px-3 py-2 text-xs text-slate-400">
-          <span className="font-medium text-blue-400">100% Client-Side:</span> Your password is
-          checked entirely in your browser and is never sent to Gemini, the backend, or stored.
-        </p>
+        {password && result.strength === 'Strong' && result.suggestions.length === 0 && (
+          <div className="mt-5 rounded-lg border border-[#CFE2D7] bg-[#EEF5F1] px-4 py-3 text-xs leading-relaxed text-[#25543E]">
+            Strong password. Use a unique password for every account and enable two-factor
+            authentication (2FA).
+          </div>
+        )}
       </div>
-    </section>
+    </div>
   );
 }

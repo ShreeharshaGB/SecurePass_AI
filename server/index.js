@@ -13,23 +13,14 @@ const clientDistDir = path.join(rootDir, 'client', 'dist');
 dotenv.config({ path: path.join(__dirname, '.env') });
 
 const PORT = Number(process.env.PORT) || 5000;
-const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.8-flash';
+const GEMINI_MODEL = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
 
-export const SYSTEM_INSTRUCTION = `You are SecurePass AI, a helpful, knowledgeable, and friendly password safety and cybersecurity assistant.
-
-Your responsibilities:
-- Answer questions about password security, creating strong passwords and passphrases, two-factor authentication (2FA / MFA), password managers, phishing awareness, and account credential hygiene.
-- Identify unsafe password practices (such as reusing passwords across sites, using predictable patterns or personal info, sharing passwords in plain text, or skipping 2FA) and explain the risks clearly.
-- Give practical, actionable cybersecurity recommendations in simple, understandable language.
-
-Rules:
-- Keep responses clear, well-structured, and easy to understand for everyday users.
-- Stay focused on password safety, authentication, and closely related account security topics. If asked about unrelated topics, politely explain your focus and invite a password or account security question.
-- Never ask users to share their real passwords, PINs, or recovery codes. If a user shares a real password, warn them not to paste real passwords into online chats and suggest testing passwords in the app's local browser-only Password Strength Checker instead.`;
+export const SYSTEM_INSTRUCTION =
+  'You are SecurePass AI, a concise password safety assistant. Help users with strong passwords, passphrases, 2FA, password managers, and safe account habits. Give clear, practical answers and stay focused on password and account security. Never ask for real passwords; if a user shares one, advise them not to paste real passwords in chat and suggest using the local Password Checker instead.';
 
 const MAX_MESSAGE_LENGTH = 1000;
-const MAX_HISTORY_TURNS = 20;
-const MAX_HISTORY_TEXT_LENGTH = 4000;
+const MAX_HISTORY_TURNS = 10;
+const MAX_HISTORY_TEXT_LENGTH = 2000;
 
 function isApiKeyConfigured() {
   const key = process.env.GEMINI_API_KEY?.trim();
@@ -61,6 +52,17 @@ function sanitizeHistory(rawHistory) {
       role: item.role,
       parts: [{ text: item.text.trim().slice(0, MAX_HISTORY_TEXT_LENGTH) }],
     }));
+}
+
+function mapGeminiError(err) {
+  const statusCode = err?.status && err.status >= 400 && err.status < 600 ? err.status : 500;
+  const message =
+    statusCode === 401 || statusCode === 403
+      ? 'Gemini API authentication failed. Please verify the server GEMINI_API_KEY.'
+      : statusCode === 429
+        ? 'Rate limit reached for the AI service. Please wait a moment and try again.'
+        : 'Unable to process your request right now. Please try again shortly.';
+  return { statusCode, message };
 }
 
 export function createApp() {
@@ -104,48 +106,100 @@ export function createApp() {
     if (!ai) {
       return res.status(503).json({
         error:
-          'Gemini API key is not configured on the server. Set GEMINI_API_KEY in the .env file or hosting environment.',
+          'Gemini API key is not configured on the server. Set GEMINI_API_KEY in server/.env or hosting environment.',
       });
     }
 
-    try {
-      const contents = [
-        ...sanitizeHistory(history),
-        { role: 'user', parts: [{ text: trimmedMessage }] },
-      ];
+    const sanitizedHistory = sanitizeHistory(history);
+    const contents = [
+      ...sanitizedHistory,
+      { role: 'user', parts: [{ text: trimmedMessage }] },
+    ];
 
-      const response = await ai.models.generateContent({
+    const controller = new AbortController();
+    let aborted = false;
+
+    res.on('close', () => {
+      if (!res.writableFinished) {
+        aborted = true;
+        controller.abort();
+      }
+    });
+
+    const startTime = performance.now();
+    let ttftMs = null;
+    let streamStarted = false;
+
+    try {
+      const stream = await ai.models.generateContentStream({
         model: GEMINI_MODEL,
         contents,
         config: {
           systemInstruction: SYSTEM_INSTRUCTION,
           temperature: 0.6,
-          maxOutputTokens: 800,
+          maxOutputTokens: 700,
+          abortSignal: controller.signal,
         },
       });
 
-      const reply = response?.text?.trim();
-      if (!reply) {
-        return res.status(502).json({
-          error: 'The AI assistant returned an empty response. Please try rephrasing your question.',
-        });
+      res.writeHead(200, {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        Connection: 'keep-alive',
+        'X-Accel-Buffering': 'no',
+      });
+      res.flushHeaders?.();
+      streamStarted = true;
+
+      let hasText = false;
+
+      for await (const chunk of stream) {
+        if (aborted || res.writableEnded) {
+          break;
+        }
+        const text = chunk?.text;
+        if (text) {
+          if (ttftMs === null) {
+            ttftMs = Math.round(performance.now() - startTime);
+          }
+          hasText = true;
+          res.write(`data: ${JSON.stringify({ text })}\n\n`);
+        }
       }
 
-      return res.json({
-        reply,
-        model: GEMINI_MODEL,
-      });
+      if (!aborted && !res.writableEnded) {
+        if (!hasText) {
+          res.write(
+            `data: ${JSON.stringify({
+              error:
+                'The AI assistant returned an empty response. Please try rephrasing your question.',
+            })}\n\n`
+          );
+        } else {
+          res.write(`data: ${JSON.stringify({ done: true, model: GEMINI_MODEL })}\n\n`);
+        }
+      }
     } catch (err) {
+      if (aborted || err?.name === 'AbortError') {
+        return;
+      }
       console.error('Gemini API error:', err?.message || err);
-      const statusCode = err?.status && err.status >= 400 && err.status < 600 ? err.status : 500;
-      const clientMessage =
-        statusCode === 401 || statusCode === 403
-          ? 'Gemini API authentication failed. Please verify the server GEMINI_API_KEY.'
-          : statusCode === 429
-            ? 'Rate limit reached for the AI service. Please wait a moment and try again.'
-            : 'Unable to process your request right now. Please try again shortly.';
+      const { statusCode, message: clientMessage } = mapGeminiError(err);
 
-      return res.status(statusCode).json({ error: clientMessage });
+      if (!streamStarted && !res.headersSent) {
+        return res.status(statusCode).json({ error: clientMessage });
+      }
+      if (!res.writableEnded) {
+        res.write(`data: ${JSON.stringify({ error: clientMessage })}\n\n`);
+      }
+    } finally {
+      const totalMs = Math.round(performance.now() - startTime);
+      console.log(
+        `[chat] model=${GEMINI_MODEL} history=${sanitizedHistory.length} ttft=${ttftMs ?? 'n/a'}ms total=${totalMs}ms aborted=${aborted}`
+      );
+      if (streamStarted && !res.writableEnded) {
+        res.end();
+      }
     }
   });
 

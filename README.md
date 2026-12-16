@@ -37,7 +37,7 @@ Weak, reused, and predictable passwords remain one of the leading causes of unau
 
 ## 4. AI Agent Description
 
-SecurePass AI implements a **Conversational Domain-Specific Utility/Goal-Based AI Agent** built on Google's Gemini model (`gemini-3.8-flash` by default):
+SecurePass AI implements a **Conversational Domain-Specific Utility/Goal-Based AI Agent** built on Google's Gemini model (`gemini-3.5-flash-lite` by default):
 
 - **Domain Focus:** Guided by a strict system instruction (`SYSTEM_INSTRUCTION` in `server/index.js`), the agent acts exclusively as a password safety and authentication assistant.
 - **Context Awareness:** It supports multi-turn conversations by maintaining prior user and assistant messages in the session and passing validated conversation history to Gemini so users can ask natural follow-up questions.
@@ -63,9 +63,9 @@ SecurePass AI implements a **Conversational Domain-Specific Utility/Goal-Based A
 - **Inputs:** User natural-language question (string, max 1000 characters), optional prior conversation history (`user` / `model` turns), and server-side `GEMINI_API_KEY` + `GEMINI_MODEL`.
 - **Processing:**
   1. React client sends `{ message, history }` to `POST /api/chat`.
-  2. Express server validates input types, trims whitespace, enforces length limits, and sanitizes history turns.
-  3. Express invokes `ai.models.generateContent()` using `@google/genai` with the system prompt and conversation contents.
-- **Outputs:** JSON `{ reply, model }` rendered cleanly in the chat feed (or structured error message on invalid input/server error).
+  2. Express server validates input types, trims whitespace, enforces length limits, and retains up to the 10 most recent history messages.
+  3. Express invokes `ai.models.generateContentStream()` using `@google/genai` with the system prompt and conversation contents, logging TTFT and total latency.
+- **Outputs:** Server-Sent Events (`text/event-stream`) streamed progressively into the chat feed, with Stop generation support (or structured JSON error on validation/server error).
 - **Expected Outcomes:** Users receive accurate, beginner-friendly cybersecurity explanations and can ask follow-up questions seamlessly.
 
 ### B. Password Strength Checker Module (Client-Side Only)
@@ -81,17 +81,7 @@ SecurePass AI implements a **Conversational Domain-Specific Utility/Goal-Based A
 Defined in `server/index.js` as `SYSTEM_INSTRUCTION`:
 
 ```text
-You are SecurePass AI, a helpful, knowledgeable, and friendly password safety and cybersecurity assistant.
-
-Your responsibilities:
-- Answer questions about password security, creating strong passwords and passphrases, two-factor authentication (2FA / MFA), password managers, phishing awareness, and account credential hygiene.
-- Identify unsafe password practices (such as reusing passwords across sites, using predictable patterns or personal info, sharing passwords in plain text, or skipping 2FA) and explain the risks clearly.
-- Give practical, actionable cybersecurity recommendations in simple, understandable language.
-
-Rules:
-- Keep responses clear, well-structured, and easy to understand for everyday users.
-- Stay focused on password safety, authentication, and closely related account security topics. If asked about unrelated topics, politely explain your focus and invite a password or account security question.
-- Never ask users to share their real passwords, PINs, or recovery codes. If a user shares a real password, warn them not to paste real passwords into online chats and suggest testing passwords in the app's local browser-only Password Strength Checker instead.
+You are SecurePass AI, a concise password safety assistant. Help users with strong passwords, passphrases, 2FA, password managers, and safe account habits. Give clear, practical answers and stay focused on password and account security. Never ask for real passwords; if a user shares one, advise them not to paste real passwords in chat and suggest using the local Password Checker instead.
 ```
 
 ---
@@ -103,7 +93,7 @@ Rules:
 | **Frontend** | React 19, Vite 6, Lucide React |
 | **Styling** | Tailwind CSS v4 (`@tailwindcss/vite`) |
 | **Backend** | Node.js, Express 4, `dotenv` |
-| **AI SDK & Model** | `@google/genai` (Official Google GenAI SDK), default model `gemini-3.8-flash` (configurable via `GEMINI_MODEL`) |
+| **AI SDK & Model** | `@google/genai` (Official Google GenAI SDK), default model `gemini-3.5-flash-lite` (configurable via `GEMINI_MODEL`) |
 | **Deployment Target** | Render Web Service (single Node.js service serving built `client/dist/` and `/api/*`) |
 
 ---
@@ -114,8 +104,8 @@ Rules:
 2. **User Interaction – Chatbot:**
    - User clicks a suggested question or types a custom security question.
    - Frontend appends the user message to local state and sends a `POST /api/chat` request with `{ message, history }`.
-   - Backend validates the request, attaches `SYSTEM_INSTRUCTION`, calls Google Gemini via `@google/genai`, and returns `{ reply }`.
-   - Frontend renders the assistant's reply and preserves the turn for follow-up questions.
+   - Backend validates the request, attaches `SYSTEM_INSTRUCTION`, streams tokens from Google Gemini via `ai.models.generateContentStream()`, and logs TTFT + total latency.
+   - Frontend renders the streamed tokens progressively and allows stopping generation mid-stream.
 3. **User Interaction – Password Strength Checker:**
    - User types a password into the local checker input.
    - `evaluatePasswordStrength()` runs synchronously in React (`useMemo`) inside the browser.
@@ -135,12 +125,12 @@ Rules:
 | **TC-04** | Password Checker | Input: `"S3cure#Pass!94"` | Rating: **Strong**; all 5 criteria marked green; no weak suggestions shown. | Pass |
 | **TC-05** | Password Checker | Toggle Show/Hide button | Input switches cleanly between `type="password"` (masked) and `type="text"` (visible). | Pass |
 | **TC-06** | Privacy / Network | Type `"MySecret#99"` in Password Checker | Zero network requests sent to `/api/chat` or external hosts; password not persisted. | Pass |
-| **TC-07** | AI Chatbot | Click suggested question `"Why is two-factor authentication (2FA) important?"` | `POST /api/chat` returns HTTP 200 with clear explanation of 2FA and examples (authenticator apps, hardware keys). | Pass |
+| **TC-07** | AI Chatbot | Click suggested question `"Why is two-factor authentication (2FA) important?"` | `POST /api/chat` streams SSE response (`200`) with clear explanation of 2FA and examples. | Pass |
 | **TC-08** | AI Chatbot (Multi-Turn) | Turn 1: `"What is a password manager?"`<br>Turn 2: `"Are browser ones safe enough?"` | Backend receives `history` and Gemini answers Turn 2 in context of password managers vs dedicated managers. | Pass |
 | **TC-09** | Backend Validation | `POST /api/chat` with `{ "message": "   " }` | Returns HTTP `400` with JSON error `"Please enter a valid question before sending."` | Pass |
 | **TC-10** | Backend Validation | `POST /api/chat` with `message` > 1000 chars | Returns HTTP `400` with JSON error stating character limit exceeded. | Pass |
 | **TC-11** | Backend Security | Request when `GEMINI_API_KEY` is missing | Returns HTTP `503` with safe configuration message; no secret or stack trace leaked. | Pass |
-| **TC-12** | Health Endpoint | `GET /api/health` | Returns HTTP `200` with `{ status: "ok", service: "SecurePass AI", model: "gemini-3.8-flash", configured: true/false }`. | Pass |
+| **TC-12** | Health Endpoint | `GET /api/health` | Returns HTTP `200` with `{ status: "ok", service: "SecurePass AI", model: "gemini-3.5-flash-lite", configured: true/false }`. | Pass |
 
 ---
 
@@ -195,7 +185,7 @@ Rules:
    Edit `server/.env` and add your real key:
    ```env
    GEMINI_API_KEY=your_actual_gemini_api_key
-   GEMINI_MODEL=gemini-3.8-flash
+   GEMINI_MODEL=gemini-3.5-flash-lite
    PORT=5000
    ```
 3. **Run in development mode (Express API + Vite frontend):**
@@ -225,7 +215,7 @@ This project is configured so Express serves the built React app (`client/dist/`
    - **Start Command:** `npm start`
 4. Under **Environment Variables**, add:
    - `GEMINI_API_KEY` = `<your Google Gemini API key>`
-   - `GEMINI_MODEL` = `gemini-3.8-flash` *(optional; defaults to `gemini-3.8-flash`)*
+   - `GEMINI_MODEL` = `gemini-3.5-flash-lite` *(optional; defaults to `gemini-3.5-flash-lite`)*
 5. Click **Create Web Service**. Render will build the React frontend into `client/dist/` and start the Express server on Render's assigned `PORT`.
 
 ---
